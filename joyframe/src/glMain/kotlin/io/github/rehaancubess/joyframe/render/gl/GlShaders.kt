@@ -470,6 +470,8 @@ in vec2 vNdc;
 uniform vec4 uSkyForward;   // xyz = camera forward, w = tan(fovY / 2)
 uniform vec4 uSkyRight;     // xyz = camera right,   w = aspect ratio
 uniform vec4 uSkyUp;        // xyz = camera up,      w = time in seconds
+uniform int uUseSkyFrustum; // opt-in off-center perspective
+uniform vec4 uSkyFrustum;   // left, right, bottom, top signed tangents
 uniform vec4 uZenithColor;
 uniform vec4 uHorizonColor;
 uniform vec4 uCloudColor;
@@ -502,6 +504,12 @@ void main() {
         uSkyRight.xyz * (vNdc.x * tanHalfFov * uSkyRight.w) +
         uSkyUp.xyz * (vNdc.y * tanHalfFov)
     );
+
+    if (uUseSkyFrustum != 0) {
+        float sx = mix(uSkyFrustum.x, uSkyFrustum.y, vNdc.x * 0.5 + 0.5);
+        float sy = mix(uSkyFrustum.z, uSkyFrustum.w, vNdc.y * 0.5 + 0.5);
+        direction = normalize(uSkyForward.xyz + uSkyRight.xyz * sx + uSkyUp.xyz * sy);
+    }
 
     float height = saturate(direction.y * 1.25);
     vec3 color = mix(uHorizonColor.rgb, uZenithColor.rgb, pow(height, 0.62));

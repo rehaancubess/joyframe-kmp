@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.rehaancubess.joyframe.render.math
 
+import io.github.rehaancubess.joyframe.render.PerspectiveFrustum
 import io.github.rehaancubess.joyframe.render.gpu.Transform3D
 import kotlin.math.cos
 import kotlin.math.sin
@@ -113,6 +114,35 @@ internal object Mat {
         }
     }
 
+
+    /** Off-center OpenGL perspective (NDC depth -1..1). */
+    fun perspectiveFrustum(frustum: PerspectiveFrustum, out: FloatArray) {
+        val l = frustum.leftTan.toDouble()
+        val r = frustum.rightTan.toDouble()
+        val b = frustum.bottomTan.toDouble()
+        val t = frustum.topTan.toDouble()
+        val n = frustum.nearPlane.toDouble()
+        val f = frustum.farPlane.toDouble()
+        val sx = (2.0 / (r - l)).toFloat()
+        val sy = (2.0 / (t - b)).toFloat()
+        val ox = ((r + l) / (r - l)).toFloat()
+        val oy = ((t + b) / (t - b)).toFloat()
+        val dz = ((f + n) / (n - f)).toFloat()
+        val tz = (2.0 * f * n / (n - f)).toFloat()
+        require(sx.isFinite() && sy.isFinite() && ox.isFinite() && oy.isFinite() &&
+            dz.isFinite() && dz < -1f && tz.isFinite() && sx > 0f && sy > 0f && tz != 0f) {
+            "Frustum projection is not representable in Float precision"
+        }
+        require(kotlin.math.abs(sx * frustum.leftTan - ox + 1f) < 0.01f &&
+            kotlin.math.abs(sx * frustum.rightTan - ox - 1f) < 0.01f &&
+            kotlin.math.abs(sy * frustum.bottomTan - oy + 1f) < 0.01f &&
+            kotlin.math.abs(sy * frustum.topTan - oy - 1f) < 0.01f) {
+            "Frustum edges are not representable in Float precision"
+        }
+        for (i in 0 until SIZE) out[i] = 0f
+        out[0] = sx; out[5] = sy; out[8] = ox; out[9] = oy
+        out[10] = dz; out[11] = -1f; out[14] = tz
+    }
 
     fun orthographic(
         halfWidth: Float,
