@@ -140,3 +140,7 @@ Local macOS packaging used the installed Homebrew JDK with
 Before a stable release, run the independent sample on Android, iOS, macOS,
 Windows/Linux and browsers with real controllers, and record exact versions and
 outcomes here. Do not substitute the original private app's results.
+
+### External GL renderer (unreleased)
+
+Projection regression tests and an opt-in desktop GL smoke test (two caller-owned targets, near clipping, camera override, sky and lifecycle) are included. Run the latter with JOYFRAME_EXTERNAL_GL_TEST=1 on a compatible desktop GL host; ordinary runs do not exercise the GPU fixture. Full Gradle compile/test, actual GPU execution, Android and headset validation remain pending. No device results are claimed.

@@ -217,3 +217,41 @@ DeviceTilt.stop()
 ```
 
 Check `DeviceTilt.available` before offering it. Android needs `JoyframeAndroid.initialize(context)`.
+
+## Render into your own GL framebuffer (Android / desktop)
+
+Use a current GLES 3 EGL context on Android, or a current OpenGL 3.3+ context
+with caller-initialized LWJGL capabilities on desktop. Create once per context.
+
+```kotlin
+import io.github.rehaancubess.joyframe.render.ExternalGlRenderer
+import io.github.rehaancubess.joyframe.render.PerspectiveFrustum
+
+val renderer = ExternalGlRenderer.create()
+val frustum = PerspectiveFrustum(-0.8f, 1.2f, -0.5f, 0.9f, 0.05f, 100f)
+renderer.render(sceneFrame, framebuffer, width, height, eyeCamera, frustum)
+// Reuse the same frame and renderer with the other eye's camera and frustum.
+renderer.close() // before destroying the context
+```
+
+Pass a complete framebuffer name, not a texture name, with writable color and
+depth attachments of the given dimensions and compatible sample counts. Zero
+requires a valid default drawable. The full target is cleared. Explicit frustum
+slopes and clip distances override symmetric projection; omit the frustum for
+the usual camera and near/far clamps. The existing symmetric projection and
+sky calculation remain the default; only an explicit frustum selects the new path.
+
+Use the same thread and context for creation, rendering and disposal. Do not
+reuse after context loss. Desktop requires the correct original LWJGL
+capabilities (capability identity alone cannot prove native context identity).
+The caller owns attachments, image acquisition/release, synchronization,
+framebuffer sRGB and swaps. Rendering does not advance simulation.
+
+GL state is not restored: framebuffer, viewport, masks, depth, blend, cull,
+programs, buffers, vertex arrays, samplers, unpack state and texture units 0
+and 1 may change. Rebind/restore state afterwards. Supply normal GL clip
+conventions (lower-left, -1..1 NDC depth), enabled color draw buffer, no active
+transform feedback or conditional rendering, no enabled user clip distances,
+and no nonstandard sample masks, logic ops or depth clamp. The caller must
+provide a valid view basis and a finite frustum representable at Float precision. No GPU readback or
+glFinish is performed. The external API is not available on iOS or Wasm.
