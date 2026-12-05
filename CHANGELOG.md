@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android/desktop `ExternalGlRenderer` draws into caller-owned GL framebuffers with optional camera overrides and asymmetric projection. Existing view APIs retain symmetric defaults.
+
 - Android `GameView`/`SplitGameView` draw with 4x MSAA, like iOS, macOS and the browser already do,
   falling back to no antialiasing on a GPU that offers no multisample config. Before, every edge on
   Android was aliased, and badly so when `GameViewOptions` scales the buffer up to a large screen.

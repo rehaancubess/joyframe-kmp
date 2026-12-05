@@ -2,6 +2,8 @@
 package io.github.rehaancubess.joyframe.render.gl
 
 import io.github.rehaancubess.joyframe.render.PaneRect
+import io.github.rehaancubess.joyframe.render.PerspectiveFrustum
+import io.github.rehaancubess.joyframe.render.gpu.GpuCamera
 import io.github.rehaancubess.joyframe.render.SplitLayout
 import io.github.rehaancubess.joyframe.render.gpu.GpuBlendMode
 import io.github.rehaancubess.joyframe.render.gpu.GpuCullMode
@@ -189,13 +191,14 @@ internal class GlSceneBackend private constructor(
      * frame survive.
      */
     fun render(source: GpuSceneFrame, widthPixels: Int, heightPixels: Int, targetFramebuffer: Int = 0,
-               background: (() -> Unit)? = null, pane: PaneRect? = null) {
+               background: (() -> Unit)? = null, pane: PaneRect? = null,
+               camera: GpuCamera = source.camera, frustum: PerspectiveFrustum? = null) {
         val width = widthPixels.coerceAtLeast(1)
         val height = heightPixels.coerceAtLeast(1)
         val area = pane ?: PaneRect(0, 0, width, height)
         val uploaded = assetsFor(source.assets)
-        buildFrameState(source, area.aspect)
-        collectDraws(source, uploaded)
+        buildFrameState(source, area.aspect, camera, frustum)
+        collectDraws(source, uploaded, camera.eye)
         boundVertexArray = -1
         currentCull = Int.MIN_VALUE
         currentBlend = null
@@ -230,19 +233,22 @@ internal class GlSceneBackend private constructor(
         }
     }
 
-    private fun buildFrameState(source: GpuSceneFrame, aspect: Float) {
-        val camera = source.camera
+    private fun buildFrameState(source: GpuSceneFrame, aspect: Float, camera: GpuCamera, frustum: PerspectiveFrustum?) {
         val near = camera.nearPlane.coerceAtLeast(1f)
         val far = camera.farPlane.coerceAtLeast(near + 1f)
         Mat.lookAt(camera.eye, camera.target, camera.up, viewMatrix)
-        Mat.perspective(
-            camera.verticalFovDegrees,
-            aspect,
-            near,
-            far,
-            DepthRange.NegativeOneToOne,
-            projectionMatrix,
-        )
+        if (frustum == null) {
+            Mat.perspective(
+                camera.verticalFovDegrees,
+                aspect,
+                near,
+                far,
+                DepthRange.NegativeOneToOne,
+                projectionMatrix,
+            )
+        } else {
+            Mat.perspectiveFrustum(frustum, projectionMatrix)
+        }
         Mat.multiply(projectionMatrix, viewMatrix, viewProjectionMatrix)
 
         val key = source.lights.firstOrNull()
@@ -270,6 +276,13 @@ internal class GlSceneBackend private constructor(
         frame.skyUp = right.cross(forward).normalized()
         frame.tanHalfFov = tan(camera.verticalFovDegrees * 0.5f * (PI_F / 180f))
         frame.aspect = aspect
+        frame.frustum = frustum
+        if (frustum != null) {
+            // Match the view matrix for the explicitly requested off-center projection.
+            frame.skyForward = Vec3(-viewMatrix[2], -viewMatrix[6], -viewMatrix[10])
+            frame.skyRight = Vec3(viewMatrix[0], viewMatrix[4], viewMatrix[8])
+            frame.skyUp = Vec3(viewMatrix[1], viewMatrix[5], viewMatrix[9])
+        }
         frame.timeSeconds = source.renderTimeSeconds
     }
 
@@ -353,13 +366,12 @@ internal class GlSceneBackend private constructor(
         return drawPool[pooled++]
     }
 
-    private fun collectDraws(source: GpuSceneFrame, uploaded: GlAssets) {
+    private fun collectDraws(source: GpuSceneFrame, uploaded: GlAssets, eye: Vec3) {
         extractFrustum(viewProjectionMatrix)
         pooled = 0
         opaqueDraws.clear()
         blendedDraws.clear()
 
-        val eye = source.camera.eye
         source.instances.forEach { instance ->
             if (!instance.visible) return@forEach
             val model = source.assets.models[instance.modelId] ?: return@forEach
@@ -457,6 +469,11 @@ internal class GlSceneBackend private constructor(
         gl.uniform4(sky.forward, frame.skyForward.x, frame.skyForward.y, frame.skyForward.z, frame.tanHalfFov)
         gl.uniform4(sky.right, frame.skyRight.x, frame.skyRight.y, frame.skyRight.z, frame.aspect)
         gl.uniform4(sky.up, frame.skyUp.x, frame.skyUp.y, frame.skyUp.z, frame.timeSeconds)
+        val frustum = frame.frustum
+        gl.uniform1i(sky.useFrustum, if (frustum != null) 1 else 0)
+        if (frustum != null) {
+            gl.uniform4(sky.frustum, frustum.leftTan, frustum.rightTan, frustum.bottomTan, frustum.topTan)
+        }
         gl.uniform4(sky.zenithColor, SKY_ZENITH.red, SKY_ZENITH.green, SKY_ZENITH.blue, 1f)
         gl.uniform4(sky.horizonColor, SKY_HORIZON.red, SKY_HORIZON.green, SKY_HORIZON.blue, 1f)
         gl.uniform4(sky.cloudColor, SKY_CLOUD.red, SKY_CLOUD.green, SKY_CLOUD.blue, 1f)
@@ -708,6 +725,8 @@ internal class GlSceneBackend private constructor(
         val forward = gl.uniformLocation(program, "uSkyForward")
         val right = gl.uniformLocation(program, "uSkyRight")
         val up = gl.uniformLocation(program, "uSkyUp")
+        val useFrustum = gl.uniformLocation(program, "uUseSkyFrustum")
+        val frustum = gl.uniformLocation(program, "uSkyFrustum")
         val zenithColor = gl.uniformLocation(program, "uZenithColor")
         val horizonColor = gl.uniformLocation(program, "uHorizonColor")
         val cloudColor = gl.uniformLocation(program, "uCloudColor")
@@ -823,6 +842,7 @@ private class FrameState {
     var skyUp = Vec3.UP
     var tanHalfFov = 1f
     var aspect = 1f
+    var frustum: PerspectiveFrustum? = null
     var timeSeconds = 0f
 
     fun setKeyColor(color: PackedColor, intensity: Float) {

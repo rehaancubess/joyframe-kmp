@@ -119,3 +119,7 @@ Use `GltfLoader.loadGlbAsync(bytes, namespace)` for embedded images on every
 platform. The loader supports static triangle GLBs and base-colour textures.
 It does not support animation, skinning, morph targets, Draco or external buffers.
 Treat input GLBs as trusted assets until parser hardening/fuzzing is completed.
+
+### External GL targets
+
+Android (GLES 3/EGL) and desktop (OpenGL 3.3+/LWJGL) support `ExternalGlRenderer`. iOS and Wasm retain their existing view APIs. See [quickstart](quickstart.md) for ownership and state requirements.
